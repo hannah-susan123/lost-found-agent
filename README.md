@@ -8,14 +8,27 @@ desk visit.
 ## Run it
 ```bash
 pip install -r requirements.txt          # + copy .env.example to .env and set LLM_PROVIDER + one key
-python run_demo.py                       # live LLM (openai / groq / ollama)
-python run_demo.py --offline             # no key: MockBrain (tests the pipeline, not the LLM)
-python run_demo.py --offline --outage    # found-items service down
-python run_demo.py --reset-claims        # start again from data/claims_seed.json
+python app.py                            # web app, live LLM  -> http://127.0.0.1:7860 (opens the browser)
+python app.py --offline                  # web app, no key: MockBrain (tests the pipeline, not the LLM)
+```
+**The web app** (`app.py`, Gradio): a visitor chat on the left (with example buttons for the G2 claim, G1 backpack,
+G8 injection and the inventory-listing guard), and tabs on the right:
+- **Reasoning trace:** THOUGHT / ACTION / OBSERVATION, errors in red, guards highlighted.
+- **Staff desk:** the human gate. The agent can never release; its attempts appear as pending requests, and only
+  a staff click on *Approve handover* releases an item.
+- **Run report:** steps, tool calls, stop reason, guards, cost in USD and AED, trace file.
+- **Scores:** golden, regression and failure-suite results from `reports/`.
+
+*Reset demo* restores the seed claims. A LIVE / OFFLINE badge and the model name are at the top.
+
+Terminal backup (same agent, same guards):
+```bash
+python run_demo.py [--offline] [--outage] [--reset-claims]
 ```
 Proof that it works (all offline, no key):
 ```bash
 python tests/test_guards.py && python tests/test_verify.py && python tests/test_llm_retry.py   # unit tests
+python tests/test_app.py                                    # web app handlers + staff gate + leak check
 python failure_suite.py                                     # 49 injected failures -> all handled
 python evaluate.py --offline                                # golden + regression score (exit 1 on regression)
 python make_evidence_report.py                              # -> reports/EVIDENCE_REPORT.md
@@ -76,7 +89,7 @@ Every other tool is read-only or reversible paperwork; see the table in the evid
 
 ## Files
 `project.py` (tools + `make_agent`) · `guards.py` · `mock_brain.py` · `cost.py` · `evaluate.py` ·
-`failure_suite.py` · `run_demo.py` · `golden_tasks.json` · kit: `kit_*.py`, `utils/` ·
+`failure_suite.py` · `app.py` (web UI) · `run_demo.py` (terminal) · `golden_tasks.json` · kit: `kit_*.py`, `utils/` ·
 docs: [PROJECT_SPEC.md](PROJECT_SPEC.md), [ARCHITECTURE.md](ARCHITECTURE.md), [REASONING_LOG.md](REASONING_LOG.md),
 [PRESENTATION.md](PRESENTATION.md)
 

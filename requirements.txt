@@ -40,5 +40,7 @@ uuid-utils==0.17.1
 websockets==16.1.1
 xxhash==4.0.1
 zstandard==0.25.0
-# Session 13 (RAG): real embeddings + the search box. Install when we reach RAG:
-#   pip install sentence-transformers gradio
+# Front end (app.py)
+gradio==6.33.0
+# Session 13 (RAG): real embeddings. Install when we reach RAG:
+#   pip install sentence-transformers
