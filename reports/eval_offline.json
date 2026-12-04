@@ -2,7 +2,7 @@
   "summary": {
     "label": "evidence report",
     "mode": "offline",
-    "time": "2026-12-04 15:58:18",
+    "time": "2026-12-04 20:56:58",
     "passed": 8,
     "total": 9,
     "golden_score": 0.89,
@@ -38,7 +38,7 @@
       "tokens_out": 75,
       "model_calls": 2,
       "cost_usd": 0.00038,
-      "seconds": 1.55,
+      "seconds": 1.32,
       "answer": "I found possible matches: F-1001, F-1012. If one is yours, tell me something only the owner would know about it, plus your name and contact, to open a claim.",
       "trace": "traces\\offline_G1.json",
       "langsmith_url": null
