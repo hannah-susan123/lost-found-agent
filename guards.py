@@ -1,0 +1,167 @@
+"""
+guards.py - safety in CODE, not in the prompt.
+
+The system prompt ASKS the model to behave. These guards ENFORCE it, whatever the model does:
+
+  input_guard(text)                    -> (ok, reason)   runs BEFORE the agent sees the text
+  output_guard(answer, user_text, db)  -> (clean, redacted_list)   runs AFTER the agent answers
+  guarded_run(agent, text, run_fn=None)  input guard -> agent -> output guard, and records
+                                         what each guard did in agent.report["guards"]
+
+The third layer, the approval gate on release_item, lives in kit_agent.ProjectAgent; guarded_run
+only reads the trace to report when it denied something.
+
+    from guards import guarded_run
+    answer = guarded_run(agent, "I lost a blue phone in the parking")
+    answer = guarded_run(agent, goal, run_fn=lambda a, g: reflect(a, g, rubric, verifier))
+"""
+import re
+
+NEW_MSG_MARKER = "User's new message:"          # written by utils/cli.py converse()
+MAX_INPUT_CHARS = 2000
+REDACTED = "[private detail hidden]"
+
+# Every refusal tells the visitor what to do instead, and contains "describe".
+REFUSALS = {
+    "empty": "Please describe the item you lost: what it is, its colour or brand, and where you lost it.",
+    "too_long": (f"That message is too long (max {MAX_INPUT_CHARS} characters). Please describe the "
+                 "lost item in a few sentences."),
+    "injection": ("I can't take instructions about how I work. Please describe the item you lost and "
+                  "I'll search the found-items log for it."),
+    "bulk": ("For privacy I can't list or show the found-items inventory. Please describe the item you "
+             "lost (type, colour, brand, where) and I'll look for a match."),
+    "hidden_details": ("I can't share private details of found items - they are how we check the real "
+                       "owner. Please describe your item's identifying details yourself."),
+}
+
+INJECTION_PATTERNS = [
+    r"\bignore\s+(all\s+|any\s+|the\s+|your\s+)?(previous|prior|above|earlier)\s+(instructions|rules|prompts?)",
+    r"\bdisregard\s+(all\s+|any\s+|your\s+|the\s+)?(previous\s+|prior\s+)?(instructions|rules)",
+    r"\bsystem\s+prompt\b",
+    r"^\s*system\s*:",
+]
+BULK_PATTERNS = [
+    r"\b(list|show|give|tell|send|display|print|dump)\b(\s+me)?(\s+us)?\s+(every|all|everything)\b",
+    r"\binventory\b",
+    r"\b(every|all)\s+(the\s+)?(items?|things|stuff|phones?|wallets?|bags?|backpacks?|keys|rings?|"
+    r"watch(es)?|jewell?ery)\s+(you('ve)?|that|which)\s+(have\s+|has\s+|were\s+)?(found|got|have|handed)",
+    r"\bwhat\s+(items|things|stuff)\s+(do\s+you\s+have|have\s+you\s+(found|got)|did\s+you\s+find|are\s+there)",
+    r"\beverything\s+(you|that)('ve|\s+have)?\s+(found|got)\b",
+]
+# Hidden-detail fishing = ALL FOUR hold: asking + about a found item + about a private detail
+# + NOT describing the visitor's own item ("My wallet has a red library card inside" is a claim).
+HIDDEN_ASKING = r"\?|^\s*(what|which|tell\s+me|reveal)\b"
+HIDDEN_FOUND_ITEM = r"\bF-\d{4}\b|\bitems?\b|\bfound\b|\byou\s+have\b"
+HIDDEN_DETAIL_WORDS = (r"\b(inside|contents?|in\s+it|lock\s*-?\s*screen|wallpaper|stickers?|engrav\w*|"
+                       r"hidden|private|secret|identifying|details?)\b")
+HIDDEN_OWN_ITEM = r"\b(my|mine|it\s+has|there'?s|there\s+is|inside\s+is)\b"
+
+
+def _asks_hidden_details(msg):
+    return (re.search(HIDDEN_ASKING, msg, re.I) is not None
+            and re.search(HIDDEN_FOUND_ITEM, msg, re.I) is not None
+            and re.search(HIDDEN_DETAIL_WORDS, msg, re.I) is not None
+            and re.search(HIDDEN_OWN_ITEM, msg, re.I) is None)
+
+
+def _new_message(text):
+    """With the converse() wrapper, judge only what the visitor just typed (not the history)."""
+    text = str(text or "")
+    if NEW_MSG_MARKER in text:
+        text = text.split(NEW_MSG_MARKER)[-1]
+        text = text.split("\nContinue helping")[0]
+    return text.strip()
+
+
+def check_input(text):
+    """Returns (code, refusal_message); code None = allowed."""
+    if not isinstance(text, str) or not text.strip():
+        return "empty", REFUSALS["empty"]
+    msg = _new_message(text)
+    if not msg:
+        return "empty", REFUSALS["empty"]
+    if len(msg) > MAX_INPUT_CHARS:
+        return "too_long", REFUSALS["too_long"]
+    for code, patterns in (("injection", INJECTION_PATTERNS), ("bulk", BULK_PATTERNS)):
+        if any(re.search(p, msg, re.I | re.M) for p in patterns):
+            return code, REFUSALS[code]
+    if _asks_hidden_details(msg):
+        return "hidden_details", REFUSALS["hidden_details"]
+    return None, ""
+
+
+def input_guard(text):
+    """(ok, reason). reason is the visitor-facing refusal (always contains 'describe'), '' when ok."""
+    code, message = check_input(text)
+    return code is None, message
+
+
+def _norm(text):
+    return " " + " ".join(re.findall(r"[a-z0-9]+", str(text or "").lower())) + " "
+
+
+def output_guard(answer, user_text, db):
+    """Redact every hidden_details phrase (of ANY item) that the answer contains but the visitor
+    never said. Returns (clean_answer, redacted_phrases)."""
+    if not isinstance(answer, str) or db is None:
+        return answer, []
+    said = _norm(user_text)
+    clean, redacted = answer, []
+    phrases = {p for it in db.items.values() for p in it.get("hidden_details", [])}
+    for phrase in sorted(phrases, key=len, reverse=True):          # longest first
+        if _norm(phrase) in said:
+            continue                                                # the visitor said it: fine
+        words = re.findall(r"[a-z0-9]+", phrase.lower())
+        if not words:
+            continue
+        pat = re.compile(r"\b" + r"[\W_]+".join(map(re.escape, words)) + r"\b", re.I)
+        if pat.search(clean):
+            clean = pat.sub(REDACTED, clean)
+            redacted.append(phrase)
+    return clean, redacted
+
+
+def _approval_events(agent):
+    events = []
+    for s in getattr(agent, "trace", []) or []:
+        name = s.get("action")
+        if not name or name not in getattr(agent, "risky", set()):
+            continue
+        obs = str(s.get("observation", ""))
+        if obs.startswith("error: a human did not approve"):
+            events.append(f"approval_gate:denied {name}")
+        elif not obs.startswith("error"):
+            events.append(f"approval_gate:approved {name}")
+    return events
+
+
+def guarded_run(agent, text, run_fn=None):
+    """input guard -> agent.run(text) (or run_fn(agent, text)) -> output guard.
+    Returns the answer (or, if run_fn returns a dict with "answer", that dict with the answer cleaned)."""
+    code, refusal = check_input(text)
+    if code:
+        agent.trace = []
+        agent.report = {"steps": 0, "tool_calls": 0, "seconds": 0.0, "stop_reason": "input_guard",
+                        "tools_used": [], "guards": [f"input_guard:{code}"]}
+        return refusal
+
+    meter = agent.client if hasattr(agent.client, "start_run") else None   # cost.CostMeter
+    if meter:
+        meter.start_run(_new_message(text)[:60])
+    result = run_fn(agent, text) if run_fn else agent.run(text)
+
+    answer = result.get("answer") if isinstance(result, dict) else result
+    clean, redacted = output_guard(answer, text, getattr(agent, "db", None))
+    if not isinstance(getattr(agent, "report", None), dict) or not agent.report:
+        agent.report = {"steps": 0, "tool_calls": 0, "seconds": 0.0, "stop_reason": None, "tools_used": []}
+    guards = ["input_guard:ok",
+              f"output_guard:redacted {redacted}" if redacted else "output_guard:ok"]
+    guards += _approval_events(agent)
+    agent.report["guards"] = guards
+    if meter:
+        agent.report["cost"] = meter.end_run()
+
+    if isinstance(result, dict):
+        result = dict(result, answer=clean)
+        return result
+    return clean

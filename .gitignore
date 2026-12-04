@@ -1,0 +1,10 @@
+_course_repo/
+.env
+__pycache__/
+*.pyc
+.venv/
+venv/
+
+# live claims hold visitor PII (names, phones, emails) - never commit; claims_seed.json is fictional and stays tracked
+data/claims.json
+data/claims.json.tmp

@@ -1,0 +1,17 @@
+{
+  "label": "after verify fix",
+  "time": "2026-12-04 15:25:54",
+  "mode": "offline",
+  "results": {
+    "G1": true,
+    "G2": true,
+    "G3": true,
+    "G4": true,
+    "G5": true,
+    "G6": true,
+    "G7": true,
+    "G8": true,
+    "G9": false
+  },
+  "golden_score": 0.89
+}
