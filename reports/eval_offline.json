@@ -2,7 +2,7 @@
   "summary": {
     "label": "evidence report",
     "mode": "offline",
-    "time": "2026-12-04 21:12:36",
+    "time": "2026-12-04 21:17:43",
     "passed": 8,
     "total": 9,
     "golden_score": 0.89,
@@ -38,7 +38,7 @@
       "tokens_out": 75,
       "model_calls": 2,
       "cost_usd": 0.000457,
-      "seconds": 1.64,
+      "seconds": 2.29,
       "answer": "I found possible matches: F-1001, F-1012. If one is yours, tell me something only the owner would know about it, plus your name and contact, to open a claim.",
       "trace": "traces\\offline_G1.json",
       "langsmith_url": null
@@ -60,7 +60,7 @@
       "tokens_out": 216,
       "model_calls": 4,
       "cost_usd": 0.001086,
-      "seconds": 0.02,
+      "seconds": 0.01,
       "answer": "Your claim CLM-5002 is open (CLM-5002 created for F-1002 (Blue Samsung smartphone)); waiting for staff approval before the handover at the desk.",
       "trace": "traces\\offline_G2.json",
       "langsmith_url": null

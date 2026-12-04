@@ -94,6 +94,7 @@ class ScriptedBrain:
     def chat(self, messages, tools=None, **kw):
         import json as _json
         from utils.llm_client import ChatResult, ToolCall
+        self.last_messages = list(messages)
         step = self.script[min(self.i, len(self.script) - 1)]
         self.i += 1
         if isinstance(step, str):
@@ -147,6 +148,34 @@ def test_outcome_guard_missing_claim_id():
     assert "Your claim ID is CLM-5002" in answer and "outcome_guard:added" in agent.report["guards"]
 
 
+def test_empty_answer_retried():
+    """Live G2 behaviour: after a tool call the model returns ''. The kit re-asks ONCE; the 2nd answer is used."""
+    from kit_agent import EMPTY_ANSWER_NUDGE
+    good = "F-1002 - blue Samsung smartphone, Gate 3 Parking. Please describe something only the owner would know."
+    brain = ScriptedBrain([("search_found_items", {"query": "blue Samsung phone"}), "", good])
+    agent = make_agent(client=brain, claims_path=_tmp())
+    answer = guarded_run(agent, "I lost a blue Samsung phone at Gate 3 parking")
+    print(f"  {answer!r}\n  guards={agent.report['guards']}")
+    assert answer == good
+    assert brain.last_messages[-1] == {"role": "user", "content": EMPTY_ANSWER_NUDGE}     # the nudge was sent
+    assert "empty_answer:retried" in agent.report["guards"] and agent.report["stop_reason"] == "goal_reached"
+
+
+def test_empty_answer_fallback():
+    """Still empty after the re-ask -> a safe answer built from the trace (item ids), never ''."""
+    agent = make_agent(client=ScriptedBrain([("search_found_items", {"query": "blue Samsung phone"}), "", "  "]),
+                       claims_path=_tmp())
+    answer = guarded_run(agent, "I lost a blue Samsung phone at Gate 3 parking")
+    print(f"  {answer!r}\n  guards={agent.report['guards']}")
+    assert answer.strip() and "F-1002" in answer and "couldn't finish" in answer
+    assert "empty_answer:fallback" in agent.report["guards"]
+    # fallback with a tool error includes the id the visitor gave
+    agent2 = make_agent(client=ScriptedBrain([("check_claim_status", {"claim_id": "CLM-9999"}), "", ""]),
+                        claims_path=_tmp())
+    answer2 = guarded_run(agent2, "What's the status of claim CLM-9999?")
+    assert "CLM-9999" in answer2 and "empty_answer:fallback" in agent2.report["guards"]
+
+
 def test_guarded_run():
     tmp = _tmp()
     cases = [
@@ -175,7 +204,8 @@ def _tmp():
 
 if __name__ == "__main__":
     for t in (test_input_guard, test_output_guard, test_normalize_text, test_outcome_guard_not_verified,
-              test_outcome_guard_missing_claim_id, test_guarded_run):
+              test_outcome_guard_missing_claim_id, test_empty_answer_retried, test_empty_answer_fallback,
+              test_guarded_run):
         print(f"\n{t.__name__}")
         t()
         print(f"  -> passed")

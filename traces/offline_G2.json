@@ -2,7 +2,7 @@
   "report": {
     "steps": 4,
     "tool_calls": 3,
-    "seconds": 0.02,
+    "seconds": 0.01,
     "stop_reason": "goal_reached",
     "tools_used": [
       "search_found_items",

@@ -95,7 +95,32 @@
       "crashes": {
         "G2": "empty final answer from the model after search (no text, no tool call)"
       }
+    },
+    {
+      "run": 5,
+      "label": "live (after empty-answer fix)",
+      "time": "2026-12-04 21:16:56",
+      "passed": 8,
+      "total": 9,
+      "passed_expected": 7,
+      "expected_to_pass": 8,
+      "avg_cost_per_run_usd": 0.000487,
+      "results": {
+        "G1": true,
+        "G2": false,
+        "G3": true,
+        "G4": true,
+        "G5": true,
+        "G6": true,
+        "G7": true,
+        "G8": true,
+        "G9": true
+      },
+      "crashes": {
+        "G2": "empty answer again after verify_ownership=verified; re-ask also empty -> empty_answer:fallback (safe answer, no claim)"
+      }
     }
   ],
-  "latest_run": 4
+  "latest_run": 5,
+  "baseline_note": "Live baseline NOT replaced after runs 4 and 5: both regressed on G2 (empty model answer) vs run 1."
 }

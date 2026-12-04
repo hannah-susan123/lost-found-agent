@@ -33,6 +33,13 @@ DEFAULT_SYSTEM = (
 )
 
 
+# PROJECT CHANGE (Lost & Found agent) - this file now DIFFERS from the course kit in ONE place:
+# if the model's final answer is empty/whitespace, run() re-asks ONCE with EMPTY_ANSWER_NUDGE and
+# records report["empty_answer"] = "retried" (or "still_empty" if the second answer is empty too).
+# Reason: live eval G2 - gpt-oss returned '' after a tool call and the run ended with no answer.
+EMPTY_ANSWER_NUDGE = "Please give your final answer to the visitor now, based on the tool results above."
+
+
 class Budget:
     """Hard limits for ONE run. Whichever trips first stops the agent."""
     def __init__(self, max_steps=8, max_tool_calls=12, max_seconds=60):
@@ -93,6 +100,7 @@ class ProjectAgent:
         messages = [{"role": "system", "content": self.system},
                     {"role": "user", "content": goal}]
         start = time.time()
+        empty_retried = False                            # EMPTY-ANSWER re-ask used yet? (project change)
         seen = {}                                        # (name,args) -> times requested
         self.trace = []
         self.report = {"steps": 0, "tool_calls": 0, "seconds": 0.0,
@@ -112,6 +120,13 @@ class ProjectAgent:
             thought = (result.text or "").strip()
 
             if not result.wants_tools:                                  # STOP: done
+                if not thought and not empty_retried:                   # EMPTY ANSWER: re-ask ONCE
+                    empty_retried = True                                # (tools stay available, so the
+                    self.report["empty_answer"] = "retried"             #  model may also finish the task)
+                    messages.append({"role": "user", "content": EMPTY_ANSWER_NUDGE})
+                    continue
+                if not thought:
+                    self.report["empty_answer"] = "still_empty"         # caller decides the fallback
                 if thought:
                     self.trace.append({"thought": thought, "action": None,
                                        "args": None, "observation": None})

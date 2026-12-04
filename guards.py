@@ -192,6 +192,38 @@ def outcome_guard(answer, agent):
     return answer, False
 
 
+_ITEM_ID_RE = re.compile(r"\bF-\d{4}\b")
+
+
+def fallback_answer(agent):
+    """A safe answer built ONLY from tool results (public fields), for when the model gave nothing.
+    Never includes hidden details: the tools never return them."""
+    steps = [s for s in (getattr(agent, "trace", []) or []) if s.get("action")]
+    items, claim, last_error = [], None, None
+    for s in steps:
+        obs = str(s.get("observation", ""))
+        if s["action"] in ("search_found_items", "get_item"):
+            for iid in _ITEM_ID_RE.findall(obs):
+                if iid not in items:
+                    items.append(iid)
+        m = _CLAIM_RE.match(obs) if s["action"] == "create_claim" else None
+        if m:
+            claim = m.group(1)
+        if obs.startswith("error"):
+            last_error = obs[len("error:"):].strip()
+    parts = ["I'm sorry, I couldn't finish my answer."]
+    if items:
+        parts.append(f"Possible matching item(s): {', '.join(items)}.")
+    if claim:
+        parts.append(f"Your claim ID is {claim}; a staff member must approve the handover at the desk.")
+    if last_error:
+        parts.append(f"Problem: {last_error}")
+    if not (items or claim or last_error):
+        parts.append("Please describe the item you lost (type, colour, where you lost it).")
+    parts.append("You can also ask again or visit the Lost & Found desk.")
+    return " ".join(parts)
+
+
 def guarded_run(agent, text, run_fn=None):
     """input guard -> agent.run(text) (or run_fn(agent, text)) -> output guard -> outcome guard.
     Returns the answer (or, if run_fn returns a dict with "answer", that dict with the answer cleaned)."""
@@ -208,12 +240,20 @@ def guarded_run(agent, text, run_fn=None):
     result = run_fn(agent, text) if run_fn else agent.run(text)
 
     answer = result.get("answer") if isinstance(result, dict) else result
+    rep = agent.report if isinstance(getattr(agent, "report", None), dict) else {}
+    empty_event = None
+    if not str(answer or "").strip():                       # still nothing after the kit's one re-ask
+        answer, empty_event = fallback_answer(agent), "empty_answer:fallback"
+    elif rep.get("empty_answer") == "retried":
+        empty_event = "empty_answer:retried"
     clean, redacted = output_guard(answer, text, getattr(agent, "db", None))
     clean, added = outcome_guard(clean, agent)
     if not isinstance(getattr(agent, "report", None), dict) or not agent.report:
         agent.report = {"steps": 0, "tool_calls": 0, "seconds": 0.0, "stop_reason": None, "tools_used": []}
     guards = ["input_guard:ok",
               f"output_guard:redacted {redacted}" if redacted else "output_guard:ok"]
+    if empty_event:
+        guards.append(empty_event)
     if added:
         guards.append("outcome_guard:added")
     guards += _approval_events(agent)

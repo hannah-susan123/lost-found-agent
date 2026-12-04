@@ -39,6 +39,7 @@ python make_evidence_report.py                              # -> reports/EVIDENC
 | live, before prompt fix | Groq `openai/gpt-oss-120b` | 3/9 | 3/8 |
 | live, after prompt fix: 3 runs (`reports/live_runs.json`) | Groq `openai/gpt-oss-120b` | 6/9 · 8/9 · 7/9 | **6/8 · 7/8 · 6/8** (median 6/8) |
 | live, after outcome guard + retry (run 4) | Groq `openai/gpt-oss-120b` | 7/9 | **7/8** |
+| live, after empty-answer fix (run 5) | Groq `openai/gpt-oss-120b` | 8/9 | **7/8** |
 
 - **Task I expected to fail:** G9, Arabic "I lost my brown wallet in the cinema". FAIL offline (the keyword
   search is English-only), but the **live model passed it in 2 of 4 runs** by translating the query itself.
@@ -46,9 +47,11 @@ python make_evidence_report.py                              # -> reports/EVIDENC
   `guards.outcome_guard` now adds the verification outcome from the trace. Run 4: G3 **FIXED**
   (`outcome_guard:added`).
 - **REGRESSION SCORE:** offline **8/8** baseline passes still pass (baseline *"after search fix"*), 0 regressions.
-  Live (run 4 vs baseline run 1): **5/6**. G3 and G8 are FIXED, and **G2 REGRESSED** because the model returned an
-  **empty answer** after the search (no text, no tool call). That's model variance, not the new code (G2 passed in
-  every clean run before); still open (REASONING_LOG section 8).
+  Live (run 5 vs baseline run 1): **5/6**. G3, G8 and G9 are FIXED, and **G2 REGRESSED** in runs 4 and 5 because
+  the model returned an **empty answer** mid-workflow. Since run 5 an empty answer is re-asked once and then
+  replaced by a safe fallback built from the trace (`empty_answer:retried` / `empty_answer:fallback`), so the visitor
+  never gets a blank reply. G2 still misses the claim when the model stalls, which is intermittent (a diagnostic G2
+  run right after completed the full claim). The live baseline was **not** replaced while G2 regresses (REASONING_LOG section 8).
 - **Rate limits:** `utils/llm_client.py` retries 429s (2 s / 5 s / 10 s, honours `Retry-After`) and prints
   `[rate limited - retrying in Xs]`; `run_demo.py` shows the model name and keeps running if a turn fails.
 - **Failure suite:** **49/49** injected failures handled, 0 crashes (`reports/failure_suite.json`).

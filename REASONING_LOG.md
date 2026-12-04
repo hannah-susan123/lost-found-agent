@@ -421,3 +421,36 @@ up with a clear message (`RateLimitGaveUp`). `run_demo.py` keeps running if a tu
   acts after `verify_ownership`, which never ran. `evaluate.py` exited with code 1, as designed. The live baseline
   was **not** overwritten, so the regression stays visible. A general fix to consider: if the model's final
   answer is empty, re-ask once ("Please answer the visitor"), in code. Not done yet.
+
+### Follow-up: empty-answer fix (general), and live run 5
+**FIX:**
+- `kit_agent.ProjectAgent.run`: if the model's final answer is empty or whitespace, the kit re-asks **once** with
+  *"Please give your final answer to the visitor now, based on the tool results above."* The tools stay
+  available, so the model can also finish the workflow. It records `report["empty_answer"] = "retried"`, or
+  `"still_empty"` if the second answer is empty too. The file header notes that this kit file now differs
+  from the course kit.
+- `guards.guarded_run`: if the answer is still empty, it replaces it with `fallback_answer(agent)`, built only
+  from tool results (item ids, claim id, last error; never hidden details). It records `empty_answer:retried` or
+  `empty_answer:fallback` in `report["guards"]`.
+- Tests: `test_empty_answer_retried` (a scripted client returns '' once; checks the nudge was sent and the 2nd
+  answer is used) and `test_empty_answer_fallback` (always ''; the fallback names F-1002, and names CLM-9999 for a
+  tool error). Offline: all tests pass, failure suite 49/49, offline eval 8/9, no REGRESSION.
+
+**AFTER: live run 5 (one run): 8/9 overall, 7/8 expected.** vs baseline run 1: G3, G8 and G9 **FIXED**; **G2 still
+REGRESSION**:
+```
+search_found_items(F-1002 found) -> verify_ownership -> "verified: ... A claim can now be opened."
+-> model answer ''  -> re-ask -> '' again  -> empty_answer:fallback
+ANSWER: I'm sorry, I couldn't finish my answer. Possible matching item(s): F-1002. You can also ask again or visit the Lost & Found desk.
+```
+The fix does what it is for: **no blank reply reaches the visitor**, and the trace records it. It cannot make a
+stalled model open the claim, so G2 still fails `must_call create_claim`.
+
+**Diagnosis attempt (no code change):** one extra G2 run that logged the API's `finish_reason` and token use. That
+run completed normally (search -> verify -> create_claim -> answer with CLM-5002), with at most 307 completion tokens
+per call against `max_tokens=700`. So the "reasoning used up the token budget" idea is **not confirmed**. The empty
+answers are **intermittent** (G2: 2 clean passes, then empty in runs 4 and 5, then a clean diagnostic run).
+
+**Baseline:** not replaced. Runs 4 and 5 both regress on G2 against run 1, and the rule is to save a new live
+baseline only with no regressions. Possible next steps: let the fallback state the verification outcome
+(it currently only lists ids), or re-ask with a stronger nudge that names the next workflow step.
