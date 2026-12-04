@@ -21,7 +21,7 @@ ROOT = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, ROOT)
 from kit_eval import check_task
 from project import make_agent, SEED_PATH
-from guards import guarded_run
+from guards import guarded_run, normalize_text
 from cost import CostMeter
 
 TASKS_PATH = os.path.join(ROOT, "golden_tasks.json")
@@ -103,7 +103,8 @@ def run_task(task, mode, offline, traceable):
     if "cost" not in rep:                                          # blocked by input guard: no model call
         rep["cost"] = {"calls": 0, "tokens_in": 0, "tokens_out": 0, "cost_usd": 0.0}
 
-    reasons = check_task(task, answer, agent) + _not_executed_reasons(task, agent)
+    # match on normalised text (Unicode hyphens / narrow spaces), keep the raw answer in the trace
+    reasons = check_task(task, normalize_text(answer), agent) + _not_executed_reasons(task, agent)
     if str(answer).startswith("CRASH:"):
         reasons.append(answer)
 

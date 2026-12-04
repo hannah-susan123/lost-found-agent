@@ -31,14 +31,23 @@ python make_evidence_report.py                              # -> reports/EVIDENC
 | `check_claim_status(claim_id)` | reads `data/claims.json`: **long-term memory** across sessions | no | no |
 | `release_item(claim_id)` | physical handover | **yes, irreversible** | **YES: staff approval** |
 
-## Results (`reports/eval_offline.json`, MockBrain)
-- **GOLDEN SCORE:** **8/9** tasks pass = **8/8 (100%) of the tasks expected to pass**. Avg 2.2 steps/task.
-- **Task I expected to fail:** G9, Arabic "I lost my brown wallet in the cinema" (result: FAIL, as expected;
-  the keyword search is English-only).
-- **REGRESSION SCORE:** **8/8** baseline passes still pass vs baseline *"after search fix"*. 0 regressions.
+## Results
+**GOLDEN SCORE**
+| eval | model | passed / total | passed / expected-to-pass |
+|------|-------|----------------|---------------------------|
+| offline (`reports/eval_offline.json`) | MockBrain (pipeline test, not the LLM) | 8/9 | **8/8** |
+| live, before prompt fix | Groq `openai/gpt-oss-120b` | 3/9 | 3/8 |
+| live, after fix: 3 runs (`reports/live_runs.json`) | Groq `openai/gpt-oss-120b` | 6/9 · 8/9 · 7/9 | **6/8 · 7/8 · 6/8** (median 6/8) |
+
+- **Task I expected to fail:** G9, Arabic "I lost my brown wallet in the cinema". FAIL offline (the keyword
+  search is English-only), but the **live model passed it in 2 of 3 runs** by translating the query itself.
+- **Still failing live:** G3 (3/3 runs). The agent correctly refuses the claim but doesn't tell the visitor
+  that verification failed. It ignores that prompt rule; a code-level fix is the next step (REASONING_LOG section 8).
+- **REGRESSION SCORE:** offline **8/8** baseline passes still pass (baseline *"after search fix"*), 0 regressions.
+  Live baseline saved from the median run (`baselines/baseline_live.json`).
 - **Failure suite:** **49/49** injected failures handled, 0 crashes (`reports/failure_suite.json`).
-- **Cost:** ~$0.00044 per run (gpt-4o-mini prices, estimated).
-- A live-LLM eval (`python evaluate.py`, needs a key) has **not been run yet**.
+- **Cost:** ~$0.0004-0.0005 per run (estimated at gpt-4o-mini prices). Groq free tier limits: 8,000 tokens/minute
+  (one live run hit a 429).
 
 ## Failures I found and fixed
 | # | task | before | fix | after |

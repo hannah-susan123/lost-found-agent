@@ -65,7 +65,21 @@ def golden_section(evals):
             res = "PASS" if r["passed"] else ("XFAIL (expected)" if r["expected_fail"] else "**FAIL**")
             guards = ", ".join(g for g in r["guards"] if not g.endswith(":ok")) or "ok"
             L.append(f"| {r['id']} | {r['type']} | {res} | {r['steps']} | {r['tool_calls']} | {r['stop']} | "
-                     f"{md(guards)} | {r['cost_usd']:.6f} | {md('; '.join(r['reasons']))} |")
+                     f"{md(guards)} | {r['cost_usd']:.6f} | {md('; '.join(r['reasons']), 300)} |")
+    runs = load("reports/live_runs.json")
+    if runs:
+        ids = list(runs["runs"][0]["results"])
+        L += ["", f"**Live variance: {len(runs['runs'])} runs of the same eval** ({md(runs['model'])}, "
+                  f"{md(runs['prompt'])}). LLM output varies, so one live run is not a score. "
+                  f"The per-task table above is run {runs['chosen_run']}: {md(runs['choice_rule'])}", "",
+              "| run | passed / total | passed / expected | " + " | ".join(ids) + " | note |",
+              "|---|---|---|" + "---|" * len(ids) + "---|"]
+        for x in runs["runs"]:
+            cells = " | ".join("PASS" if x["results"][i] else "fail" for i in ids)
+            note = "; ".join(f"{k}: {md(v, 60)}" for k, v in x["crashes"].items()) or ""
+            mark = " (chosen)" if x["run"] == runs["chosen_run"] else ""
+            L.append(f"| {x['run']}{mark} | {x['passed']}/{x['total']} | {x['passed_expected']}/{x['expected_to_pass']} | "
+                     f"{cells} | {note} |")
     return L
 
 
@@ -74,7 +88,13 @@ def regression_section(evals):
     for mode, ev in evals:
         s, base = ev["summary"], ev.get("baseline")
         if not base:
-            L += [f"_{mode}: no baseline yet (`python evaluate.py{' --offline' if mode == 'offline' else ''} --save-baseline`)._", ""]
+            saved = load(f"baselines/baseline_{mode}.json")
+            if saved:
+                L += [f"**{mode}:** this run had no baseline to compare against. It was then saved as "
+                      f"`baselines/baseline_{mode}.json` (_{md(saved['label'])}_), so the next `{mode}` run reports "
+                      "REGRESSION / FIXED against it.", ""]
+            else:
+                L += [f"_{mode}: no baseline yet (`python evaluate.py{' --offline' if mode == 'offline' else ''} --save-baseline`)._", ""]
             continue
         rs = s["regression_score"]
         L.append(f"**{mode}** vs baseline _{md(base['label'])}_ ({base['time']}): regression score "
@@ -318,7 +338,13 @@ def main():
          f"`failure_suite.py` (exit {fs_rc}) and `evaluate.py --offline` (exit {ev_rc}) just before writing this.", "",
          "**At a glance**", "",
          f"- Golden tasks (offline): **{s['passed']}/{s['total']}** passed, **{s['passed_expected']}/{s['expected_to_pass']}** "
-         "of the tasks expected to pass (G9 Arabic is an honest expected fail).",
+         "of the tasks expected to pass (G9 Arabic is an honest expected fail offline)."
+         + (f"\n- Golden tasks (live, {md(load('reports/live_runs.json')['model'])}): "
+            + ", ".join(f"run {x['run']} **{x['passed_expected']}/{x['expected_to_pass']}**"
+                        for x in load("reports/live_runs.json")["runs"])
+            + f" of the tasks expected to pass; representative run "
+              f"{load('reports/live_runs.json')['chosen_run']} saved as the live baseline."
+            if load("reports/live_runs.json") else ""),
          f"- Failure suite: **{fs['summary']['passed']}/{fs['summary']['total']}** injected failures handled, 0 crashes.",
          f"- Regressions vs baseline: **{len(s['regressions'])}**.",
          gate_line,

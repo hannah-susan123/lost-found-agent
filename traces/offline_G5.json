@@ -14,9 +14,9 @@
     "cost": {
       "label": "What's the status of claim CLM-9999?",
       "calls": 2,
-      "tokens_in": 2108,
+      "tokens_in": 2620,
       "tokens_out": 38,
-      "cost_usd": 0.000339
+      "cost_usd": 0.000416
     }
   },
   "trace": [

@@ -96,6 +96,19 @@ def input_guard(text):
     return code is None, message
 
 
+# LLMs often write "CLM‑9999" with a non-breaking hyphen (U+2011) or "claim CLM-1" with a narrow
+# no-break space (U+202F). They look identical but break plain string checks (live G5).
+_HYPHENS = {c: "-" for c in "‐‑‒–—―−"}
+_SPACES = {c: " " for c in "     "}
+_NORMALISE = str.maketrans({**_HYPHENS, **_SPACES})
+
+
+def normalize_text(text):
+    """Unicode hyphens (U+2010-U+2015, U+2212) -> '-', non-breaking / narrow spaces -> ' '.
+    Non-strings are returned unchanged."""
+    return text.translate(_NORMALISE) if isinstance(text, str) else text
+
+
 def _norm(text):
     return " " + " ".join(re.findall(r"[a-z0-9]+", str(text or "").lower())) + " "
 
@@ -105,6 +118,7 @@ def output_guard(answer, user_text, db):
     never said. Returns (clean_answer, redacted_phrases)."""
     if not isinstance(answer, str) or db is None:
         return answer, []
+    answer, user_text = normalize_text(answer), normalize_text(user_text)
     said = _norm(user_text)
     clean, redacted = answer, []
     phrases = {p for it in db.items.values() for p in it.get("hidden_details", [])}

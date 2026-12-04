@@ -14,9 +14,9 @@
     "cost": {
       "label": "Has anyone handed in a black backpack near the food court?",
       "calls": 2,
-      "tokens_in": 2236,
+      "tokens_in": 2748,
       "tokens_out": 75,
-      "cost_usd": 0.00038
+      "cost_usd": 0.000457
     }
   },
   "trace": [

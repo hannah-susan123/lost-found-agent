@@ -20,7 +20,7 @@ ROOT = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, ROOT)
 from kit_reflect import reflect
 from project import make_agent, staff_approval, DEFAULT_CLAIMS_PATH, SEED_PATH
-from guards import guarded_run, output_guard
+from guards import guarded_run, output_guard, normalize_text
 from cost import CostMeter
 from utils.cli import converse
 
@@ -45,7 +45,7 @@ def make_verifier(user_text):
     """CODE checks first (kit_reflect runs these before the LLM critic). Returns a list of problems."""
     def verifier(answer, agent):
         problems = []
-        answer = str(answer or "")
+        answer = normalize_text(str(answer or ""))
         _, leaked = output_guard(answer, user_text, agent.db)
         if leaked:
             problems.append(f"The answer reveals private item details ({len(leaked)}). Remove them.")

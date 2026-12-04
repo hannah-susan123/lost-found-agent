@@ -2,7 +2,7 @@
   "report": {
     "steps": 4,
     "tool_calls": 3,
-    "seconds": 0.0,
+    "seconds": 0.01,
     "stop_reason": "goal_reached",
     "tools_used": [
       "search_found_items",
@@ -16,9 +16,9 @@
     "cost": {
       "label": "I want to claim my phone. I lost a blue Samsung phone at Gat",
       "calls": 4,
-      "tokens_in": 5349,
+      "tokens_in": 6373,
       "tokens_out": 216,
-      "cost_usd": 0.000932
+      "cost_usd": 0.001086
     }
   },
   "trace": [

@@ -14,9 +14,9 @@
     "cost": {
       "label": "What's the status of claim CLM-5001?",
       "calls": 2,
-      "tokens_in": 2122,
+      "tokens_in": 2634,
       "tokens_out": 51,
-      "cost_usd": 0.000349
+      "cost_usd": 0.000426
     }
   },
   "trace": [

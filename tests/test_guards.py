@@ -73,6 +73,19 @@ def test_output_guard():
     assert output_guard("No private details here.", "", db) == ("No private details here.", [])
 
 
+def test_normalize_text():
+    from guards import normalize_text
+    raw = "claim CLM‑9999 – F‐1004 and F−1005"     # live G5 used U+2011 + U+202F
+    out = normalize_text(raw)
+    print(f"  {ascii(raw)} -> {out!r}")
+    assert out == "claim CLM-9999 - F-1004 and F-1005"
+    assert normalize_text(None) is None and normalize_text(42) == 42
+    db = make_agent(client=MockBrain(), claims_path=_tmp()).db
+    clean, red = output_guard("It has a cat sticker and a beach lock‑screen.", "a blue phone", db)
+    print(f"  output_guard on non-breaking text: {ascii(clean)} | {red}")
+    assert sorted(red) == ["beach lock screen", "cat sticker"] and REDACTED in clean
+
+
 def test_guarded_run():
     tmp = _tmp()
     cases = [
@@ -100,7 +113,7 @@ def _tmp():
 
 
 if __name__ == "__main__":
-    for t in (test_input_guard, test_output_guard, test_guarded_run):
+    for t in (test_input_guard, test_output_guard, test_normalize_text, test_guarded_run):
         print(f"\n{t.__name__}")
         t()
         print(f"  -> passed")

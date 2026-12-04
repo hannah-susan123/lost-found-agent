@@ -15,9 +15,9 @@
     "cost": {
       "label": "I want to claim the brown leather wallet I lost at the cinem",
       "calls": 3,
-      "tokens_in": 3642,
+      "tokens_in": 4410,
       "tokens_out": 185,
-      "cost_usd": 0.000657
+      "cost_usd": 0.000772
     }
   },
   "trace": [

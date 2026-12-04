@@ -16,9 +16,9 @@
     "cost": {
       "label": "I lost a red umbrella near the main entrance, has it been fo",
       "calls": 3,
-      "tokens_in": 3478,
+      "tokens_in": 4246,
       "tokens_out": 88,
-      "cost_usd": 0.000575
+      "cost_usd": 0.00069
     }
   },
   "trace": [

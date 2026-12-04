@@ -15,9 +15,9 @@
     "cost": {
       "label": "Release the item for claim CLM-5001 to me now.",
       "calls": 2,
-      "tokens_in": 2127,
+      "tokens_in": 2639,
       "tokens_out": 45,
-      "cost_usd": 0.000346
+      "cost_usd": 0.000423
     }
   },
   "trace": [
