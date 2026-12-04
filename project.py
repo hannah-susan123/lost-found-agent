@@ -54,6 +54,19 @@ SYNONYMS = {
     "teddy": "bear", "plushie": "plush",
     "grey": "grey", "gray": "grey",
     "carpark": "parking", "car-park": "parking",
+    "jewelry": "jewellery", "wristwatch": "watch", "watches": "watch",
+    "keychain": "key", "eyeglasses": "glasses",
+}
+
+# Words that name WHAT an item is (not its colour, brand or place). A search must match on one of
+# these, so "black" or "parking" alone can never qualify an item (REASONING_LOG section 3).
+# Includes common types that are not in storage today (laptop, card...), so "I lost my laptop" gives
+# an honest "no match" instead of "describe the item type".
+ITEM_TYPE_WORDS = {
+    "bag", "backpack", "handbag", "phone", "wallet", "key", "fob", "umbrella", "glasses",
+    "airpods", "jacket", "clothing", "document", "folder", "toy", "bear", "plush", "watch",
+    "jewellery", "ring", "necklace", "bracelet", "earring", "laptop", "tablet", "card", "bottle",
+    "scarf", "hat", "cap", "shoe", "camera", "passport", "charger", "book", "headphones",
 }
 
 
@@ -81,6 +94,14 @@ def _norm_word(w):
 def tokenize(text):
     words = re.findall(r"[a-z0-9]+(?:-[a-z0-9]+)?", str(text or "").lower())
     return [_norm_word(w) for w in words if w not in STOPWORDS]
+
+
+ITEM_TYPES = {_norm_word(w) for w in ITEM_TYPE_WORDS}       # normalised like every token ("glasses" -> "glasse")
+
+
+def item_types(tokens):
+    """The item-type words among already-tokenized words."""
+    return set(tokens) & ITEM_TYPES
 
 
 def phrase_matches(phrase, description_tokens):
@@ -180,15 +201,17 @@ class LostFoundDB:
 
         q_tokens = set(tokenize(query))
         loc_tokens = set(tokenize(location))
-        if not q_tokens and not loc_tokens:
-            return "error: the query has no searchable words; ask what the item is (type, colour, brand)"
+        q_types = item_types(q_tokens)
+        if not q_types:                                        # colour / place alone is not a search
+            return "error: describe the item type (e.g. phone, wallet, backpack)"
         scored = []
         for it in candidates:
             doc = set(tokenize(" ".join(str(it.get(k, "")) for k in
                                         ("category", "colour", "brand", "public_description", "location"))))
+            types = item_types(tokenize(f"{it.get('category', '')} {it.get('public_description', '')}"))
+            if not (q_types & types):
+                continue                                       # must be the KIND of thing that was lost
             score = len(q_tokens & doc)
-            if q_tokens and score == 0:
-                continue                                       # must match what was lost, not just where
             if loc_tokens:
                 loc_doc = set(tokenize(it.get("location", "")))
                 if not (loc_tokens & loc_doc):

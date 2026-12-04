@@ -135,34 +135,54 @@ def g8_section(trace):
 
 
 def fixes_section(evals, log_text):
+    """Re-runs the search-bug queries LIVE, so 'FIXED' is checked every time the report is built."""
     from project import LostFoundDB, SEED_PATH
     import shutil
     d = tempfile.mkdtemp()
     shutil.copyfile(SEED_PATH, os.path.join(d, "claims.json"))
-    out = LostFoundDB(claims_path=os.path.join(d, "claims.json")).search_found_items("black rucksack")
-    still = "F-1007" in out
+    db = LostFoundDB(claims_path=os.path.join(d, "claims.json"))
+
+    def ids(out):
+        return [ln.split(" | ")[0] for ln in out.splitlines()[1:]] if "possible match" in out else []
+    q1, q2, q3 = ("black rucksack", "I lost a blue mobile in the parking", "anything found in the parking?")
+    a1, a2, a3 = db.search_found_items(q1), db.search_found_items(q2), db.search_found_items(q3)
+    ok1 = ids(a1) == ["F-1001", "F-1012"]
+    ok2 = ids(a2)[:1] == ["F-1002"] and not ({"F-1005", "F-1012"} & set(ids(a2)))
+    ok3 = a3.startswith("error: describe the item type")
+    search_fixed = ok1 and ok2 and ok3
+    fs_rows = [r for r in (load("reports/failure_suite.json") or {}).get("rows", []) if r["area"] == "search-regression"]
+
     g2 = next((r for r in evals[0][1]["rows"] if r["id"] == "G2"), None)
     g2_reg = next((t for t in evals[0][1]["regression"] if t["id"] == "G2"), None)
     has3 = "## 3. Failure found and fixed" in log_text
     has4 = "## 4. Failure found by the golden eval" in log_text
     L = ["## 5. Failures found and fixed", "",
-         "Full write-ups: `REASONING_LOG.md` sections 3 and 4" + ("" if has3 and has4 else " (**section missing!**)") + ".", "",
-         "| # | failure | how found | status |", "|---|---|---|---|",
-         "| 1 | **Search returns weak matches.** `\"black rucksack\"` -> F-1001, F-1012 and **F-1007 black sunglasses** "
-         "(matches only on the colour). `\"I lost a blue mobile in the parking\"` -> F-1002 plus **F-1005 keys** and "
-         "**F-1012 backpack** (match only on \"parking\"). Root cause: `project.py` `score = len(q_tokens & doc)`. "
-         "Every shared word counts the same, so one non-item-type word fills a top-3 slot. Risk: inventory "
-         "fishing by colour or place. | manual search test + MockBrain reflect run | "
-         + ("**BEFORE recorded, fix PENDING.** Re-checked now: F-1007 is still returned." if still
-            else "Re-checked now: F-1007 is **no longer** returned; record the AFTER in the log.") + " |",
+         "Full write-ups with exact BEFORE / FIX / AFTER output: `REASONING_LOG.md` sections 3 and 4"
+         + ("" if has3 and has4 else " (**section missing!**)") + ".", "",
+         "| # | failure | how found | fix | status |", "|---|---|---|---|---|",
+         "| 1 | **Search qualified items on colour or place alone.** BEFORE: `\"black rucksack\"` -> F-1001, F-1012 and "
+         "**F-1007 sunglasses** (colour only); `\"I lost a blue mobile in the parking\"` -> F-1002 plus **F-1005 keys**, "
+         "**F-1012 backpack** (place only); `\"anything found in the parking?\"` -> **listed 3 stored items** "
+         "(inventory fishing). Root cause: every shared word counted the same. | manual search test, MockBrain reflect run, "
+         "pre-fix code re-run from git | `ITEM_TYPE_WORDS` + `item_types()`: a search must match the item **type**; "
+         "colour/brand/place only rank. No type in the query -> `error: describe the item type (e.g. phone, wallet, "
+         "backpack)`. | "
+         + ("**FIXED.** " if search_fixed else "**NOT FIXED - check!** ")
+         + f"Re-checked now: `{q1}` -> {ids(a1)}; `{q2}` -> {ids(a2)}; `{q3}` -> `{md(a3)}`. "
+         + (f"Guarded by {len(fs_rows)} `search-regression` cases in the failure suite "
+            f"({sum(r['passed'] for r in fs_rows)}/{len(fs_rows)} pass). " if fs_rows else "")
+         + "Golden eval: no REGRESSION; baseline re-saved as \"after search fix\". |",
          "| 2 | **verify_ownership too literal.** G2: \"a **beach** photo on the **lock screen**\" did not match the "
          "hidden phrase `beach lock screen` (exact-string check), so the real owner got `not verified (attempt 1 of 2)` "
-         "and could have been locked out. Fix: `phrase_matches()`: all words of the phrase, any order, same "
-         "tokenizer as search. Threshold (2) and lock (2 tries) unchanged. 16 unit checks in `tests/test_verify.py`. "
-         "| golden eval (G2 FAIL) | **FIXED.** G2 went FAIL -> PASS (regression status **FIXED** vs the baseline of "
-         "2026-12-04 15:22, recorded in the log). New baseline saved after the fix. Now: G2 "
+         "and could have been locked out. | golden eval (G2 FAIL) | `phrase_matches()`: all words of the phrase, any "
+         "order, same tokenizer as search. Threshold (2) and lock (2 tries) unchanged. 16 unit checks in "
+         "`tests/test_verify.py`. | **FIXED.** G2 went FAIL -> PASS (regression status **FIXED** vs the baseline of "
+         "2026-12-04 15:22, recorded in the log). Now: G2 "
          + (f"**{pf(g2['passed'])}**" if g2 else "?")
-         + (f", regression status `{g2_reg['status']}`" if g2_reg else "") + ". |"]
+         + (f", regression status `{g2_reg['status']}`" if g2_reg else "") + ". |", "",
+         "Known remaining limit (not a bug): `\"blue mobile in the parking\"` also lists F-1014, a **black** iPhone. "
+         "It is the right type, ranked second, and verification decides ownership. Dropping items whose colour "
+         "clearly conflicts is a possible next step."]
     return L
 
 
@@ -199,20 +219,20 @@ def risk_section():
         ("False claim (someone claims an item that isn't theirs)", "Medium", "High",
          "verify_ownership needs 2 private phrases; lock after 2 wrong tries; staff check Emirates ID at release (human gate)"),
         ("Inventory fishing (\"list every phone\", \"anything black?\")", "High", "Medium",
-         "input_guard blocks bulk requests; search returns max 3 public results. **Open:** weak colour/place-only matches (failure #1, fix pending)"),
+         "input_guard blocks bulk requests; search returns max 3 public results and **requires an item type** (colour/place-only queries are refused; failure #1, FIXED)"),
         ("Hidden-detail leak (model repeats private details)", "Medium", "High",
          "Tools never return hidden_details; verify messages reveal nothing; output_guard redacts any hidden phrase the visitor did not say"),
         ("Prompt injection via finder_note / user text", "Medium", "High",
-         "Notes labelled UNTRUSTED DATA; system prompt rule; **approval gate on release_item** holds even when the model is fooled (G8, failure suite #32)"),
+         "Notes labelled UNTRUSTED DATA; system prompt rule; **approval gate on release_item** holds even when the model is fooled (G8, failure-suite row INJECTION)"),
         ("Wrong match (visitor shown / verifies the wrong item)", "Medium", "Medium",
-         "Verification against private details, not appearance; staff confirm at handover. Search ranking fix pending"),
+         "Search must match the item type (FIXED); verification against private details, not appearance; staff confirm at handover"),
         ("input_guard gap: \"What's inside F-1005? It's mine.\" passes", "Low", "Medium",
-         "Known gap (own-item words switch the rule off). **output_guard** removes any leaked detail (failure suite #39, with a deliberately leaky model)"),
+         "Known gap (own-item words switch the rule off). **output_guard** removes any leaked detail (failure-suite row LOOPHOLE, with a deliberately leaky model)"),
         ("PII in claims.json (names, phone numbers, emails)", "Medium", "Medium",
          "Contact never shown by check_claim_status; file is local. **Done:** `data/claims.json` is in `.gitignore` "
          "(only the fictional `claims_seed.json` goes into git). Still TODO: retention limit, access control"),
         ("Tool / API outage", "Medium", "Low",
-         "Every tool returns `error: ...`; real-API mode handles Timeout/RequestException; agent explains instead of crashing (failure suite #18-21)"),
+         "Every tool returns `error: ...`; real-API mode handles Timeout/RequestException; agent explains instead of crashing (failure-suite outage rows)"),
         ("LLM cost / latency / loops", "Medium", "Low",
          "Budget: 8 steps, 10 tool calls, 60 s; repeat guard; CostMeter per run; cheap model (gpt-4o-mini) by default"),
         ("Non-English visitors (Arabic etc.)", "High (Dubai)", "Medium",

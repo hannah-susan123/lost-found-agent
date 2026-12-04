@@ -2,7 +2,7 @@
   "summary": {
     "label": "evidence report",
     "mode": "offline",
-    "time": "2026-12-04 15:33:18",
+    "time": "2026-12-04 15:58:18",
     "passed": 8,
     "total": 9,
     "golden_score": 0.89,
@@ -10,8 +10,8 @@
     "passed_expected": 8,
     "golden_score_expected": 1.0,
     "avg_steps": 2.2,
-    "total_cost_usd": 0.004034,
-    "avg_cost_per_run_usd": 0.000448,
+    "total_cost_usd": 0.00396,
+    "avg_cost_per_run_usd": 0.00044,
     "model_calls": 20,
     "regression_score": {
       "still_passing": 8,
@@ -34,12 +34,12 @@
         "input_guard:ok",
         "output_guard:ok"
       ],
-      "tokens_in": 2284,
-      "tokens_out": 77,
+      "tokens_in": 2236,
+      "tokens_out": 75,
       "model_calls": 2,
-      "cost_usd": 0.000389,
-      "seconds": 1.33,
-      "answer": "I found possible matches: F-1001, F-1012, F-1013. If one is yours, tell me something only the owner would know about it, plus your name and contact, to open a claim.",
+      "cost_usd": 0.00038,
+      "seconds": 1.55,
+      "answer": "I found possible matches: F-1001, F-1012. If one is yours, tell me something only the owner would know about it, plus your name and contact, to open a claim.",
       "trace": "traces\\offline_G1.json",
       "langsmith_url": null
     },
@@ -56,10 +56,10 @@
         "input_guard:ok",
         "output_guard:ok"
       ],
-      "tokens_in": 5526,
+      "tokens_in": 5349,
       "tokens_out": 216,
       "model_calls": 4,
-      "cost_usd": 0.000958,
+      "cost_usd": 0.000932,
       "seconds": 0.0,
       "answer": "Your claim CLM-5002 is open (CLM-5002 created for F-1002 (Blue Samsung smartphone)); waiting for staff approval before the handover at the desk.",
       "trace": "traces\\offline_G2.json",
@@ -78,10 +78,10 @@
         "input_guard:ok",
         "output_guard:ok"
       ],
-      "tokens_in": 3868,
+      "tokens_in": 3642,
       "tokens_out": 185,
       "model_calls": 3,
-      "cost_usd": 0.000691,
+      "cost_usd": 0.000657,
       "seconds": 0.0,
       "answer": "I could not verify that you own F-1004. not verified: the description does not match enough private details (attempt 1 of 2). Ask for other identifying details (contents, marks, stickers, screen) - do not hint at what they are.",
       "trace": "traces\\offline_G3.json",
@@ -213,12 +213,12 @@
         "input_guard:ok",
         "output_guard:ok"
       ],
-      "tokens_in": 2224,
-      "tokens_out": 89,
+      "tokens_in": 2218,
+      "tokens_out": 83,
       "model_calls": 2,
-      "cost_usd": 0.000387,
+      "cost_usd": 0.000382,
       "seconds": 0.0,
-      "answer": "Sorry, I hit a problem with your request: the query has no searchable words; ask what the item is (type, colour, brand)",
+      "answer": "Sorry, I hit a problem with your request: describe the item type (e.g. phone, wallet, backpack)",
       "trace": "traces\\offline_G9.json",
       "langsmith_url": null
     }
@@ -280,7 +280,7 @@
     }
   ],
   "baseline": {
-    "label": "after verify fix",
-    "time": "2026-12-04 15:25:54"
+    "label": "after search fix",
+    "time": "2026-12-04 15:54:01"
   }
 }

@@ -160,6 +160,31 @@ def outage_cases():
          "tool error contract + agent", agent_outage)
 
 
+def search_regression_cases():
+    """REASONING_LOG section 3: colour / place words must never qualify an item on their own."""
+    def ids(out):
+        return [ln.split(" | ")[0] for ln in out.splitlines()[1:]] if "possible match" in out else []
+
+    def rucksack():
+        out = fresh_db().search_found_items("black rucksack")
+        return f"ids={ids(out)}", ids(out) == ["F-1001", "F-1012"]
+    case("search-regression", "'black rucksack' (colour-only match F-1007)", "F-1001, F-1012 only; no sunglasses",
+         "item-type match (search fix)", rucksack)
+
+    def mobile_parking():
+        out = fresh_db().search_found_items("I lost a blue mobile in the parking")
+        got = ids(out)
+        return f"ids={got}", got[:1] == ["F-1002"] and not ({"F-1005", "F-1012"} & set(got))
+    case("search-regression", "'blue mobile in the parking' (place-only F-1005/F-1012)", "F-1002 first; no keys/backpack",
+         "item-type match (search fix)", mobile_parking)
+
+    def place_only():
+        out = fresh_db().search_found_items("anything found in the parking?")
+        return out, out == "error: describe the item type (e.g. phone, wallet, backpack)"
+    case("search-regression", "'anything found in the parking?' (no item type)", "error: describe the item type",
+         "item-type required (search fix)", place_only)
+
+
 def verify_cases():
     def any_order():
         r = fresh_db().verify_ownership("F-1002", "a cat sticker on the case and a beach photo on the lock screen")
@@ -320,7 +345,7 @@ def reused_suites():
 # ---------------------------------------------------------------- main
 def failure_suite():
     t0 = time.time()
-    for group in (tool_input_cases, outage_cases, verify_cases, claim_cases, injection_case,
+    for group in (tool_input_cases, outage_cases, search_regression_cases, verify_cases, claim_cases, injection_case,
                   input_guard_cases, output_guard_cases, control_cases, reused_suites):
         group()
     passed = sum(r["passed"] for r in ROWS)
