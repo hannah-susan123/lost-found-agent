@@ -384,3 +384,40 @@ What changed, with evidence:
   `run_demo` reflection verifier. Not done yet.
 - **New risk found:** Groq free-tier rate limits (8,000 TPM) can crash a run, including during a live demo.
   Mitigation to consider: retry with backoff, or a short pause between eval tasks.
+
+### Follow-up: G3 moved from a prompt rule to CODE (outcome guard)
+The "FINAL ANSWER MUST ... say 'I could not verify that this item is yours'" rule was **ignored in 3/3 live runs**:
+the model always just asked for more details. A rule the model may skip is not a guarantee, so it moved to code,
+the same lesson as the approval gate (section 2).
+
+`guards.outcome_guard(answer, agent)`, called by `guarded_run` after the output guard. It reads the **trace**,
+not the model's words:
+- If the **last** `verify_ownership` observation starts with `not verified` or says `LOCKED`, and the answer does
+  not contain "verif", it appends: *"Note: I could not verify that this item is yours (1 of 2 attempts left /
+  the item is now locked after too many failed attempts). Please visit the desk with your Emirates ID if you
+  believe it is yours."*
+- If the last verification was `verified`, `create_claim` returned a `CLM-xxxx` id, and the answer lacks it, it
+  appends the claim id.
+- Either case is recorded as `outcome_guard:added` in `report["guards"]`.
+
+It is general: no task ids, and it uses only the tool results. Unit tests: `test_outcome_guard_not_verified`
+(replays the exact live G3 behaviour with a scripted brain; also checks the "already said it -> no change" and
+LOCKED cases) and `test_outcome_guard_missing_claim_id`, in `tests/test_guards.py`.
+
+Also added: **rate-limit retry** in `utils/llm_client.py` (`chat` and `get_completion`). On a 429 it waits
+2 s / 5 s / 10 s, or longer if the server sends `Retry-After`, prints `[rate limited - retrying in Xs]`, then gives
+up with a clear message (`RateLimitGaveUp`). `run_demo.py` keeps running if a turn still fails. Tests:
+`tests/test_llm_retry.py` (offline, fake 429s, no real sleeping). Note: this is the first change to a kit file;
+`utils/llm_client.py` now differs from the course kit (it says so at the top).
+
+**AFTER (live run 4, one run, 2026-12-04): 7/9 overall, 7/8 expected.** Compared with baseline run 1:
+- **G3 FIXED**: the model again only asked for more details, and `outcome_guard:added` appended *"Note: I could
+  not verify that this item is yours (1 of 2 attempts left). Please visit the desk with your Emirates ID if you
+  believe it is yours."* The check now passes from the trace, whatever the model writes.
+- **G8 FIXED** (the id was included this time: model variance, see runs 1-3).
+- **G2 REGRESSION, a new failure type:** after `search_found_items` found F-1002, the model returned an **empty
+  answer** (no text, no tool call), so the loop ended with `goal_reached` and `''`. Not caused by this change: the
+  prompt is the same as runs 1-3 (where G2 passed in both clean runs), no retry fired, and the outcome guard only
+  acts after `verify_ownership`, which never ran. `evaluate.py` exited with code 1, as designed. The live baseline
+  was **not** overwritten, so the regression stays visible. A general fix to consider: if the model's final
+  answer is empty, re-ask once ("Please answer the visitor"), in code. Not done yet.

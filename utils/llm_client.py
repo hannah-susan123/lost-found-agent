@@ -26,7 +26,39 @@ CHEAP OPENAI MODELS (instructor demos, Day 10):
 
 import os
 import json
+import time
 from dotenv import load_dotenv
+
+# ---------------------------------------------------------------------------
+# PROJECT CHANGE (Lost & Found agent) - this file now DIFFERS from the course kit:
+# chat() and get_completion() retry on rate limits (HTTP 429), waiting 2 s, 5 s, 10 s
+# (or longer if the server sends a Retry-After header), then give up with a clear
+# message. Reason: the Groq free tier (8,000 tokens/min) crashed a live eval run.
+# ---------------------------------------------------------------------------
+RATE_LIMIT_DELAYS = (2, 5, 10)
+MAX_RETRY_AFTER = 60          # never sleep longer than this for one retry
+_sleep = time.sleep           # module-level so tests can replace it
+
+
+class RateLimitGaveUp(RuntimeError):
+    """Raised when the provider still rate-limits after every retry."""
+
+
+def _is_rate_limit(e):
+    if getattr(e, "status_code", None) == 429:
+        return True
+    name, msg = type(e).__name__.lower(), str(e).lower()
+    return ("ratelimit" in name or "rate limit" in msg or "rate_limit" in msg
+            or "error code: 429" in msg or "too many requests" in msg)
+
+
+def _retry_after(e):
+    """Seconds from a Retry-After header on the SDK error's HTTP response, or None."""
+    try:
+        value = getattr(getattr(e, "response", None), "headers", None).get("retry-after")
+        return max(0.0, float(value)) if value is not None else None
+    except Exception:
+        return None
 
 load_dotenv()
 
@@ -114,6 +146,26 @@ class LLMClient:
                 "Choose from: openai, groq, ollama, anthropic, google."
             )
 
+    def _with_rate_limit_retry(self, call):
+        """Run call(); on a rate-limit error wait 2 s, 5 s, 10 s (at least Retry-After), then give up."""
+        waited = 0.0
+        for delay in RATE_LIMIT_DELAYS + (None,):
+            try:
+                return call()
+            except Exception as e:
+                if not _is_rate_limit(e):
+                    raise
+                if delay is None:
+                    raise RateLimitGaveUp(
+                        f"rate limited by {self.provider} (model {self._default_model()}): gave up after "
+                        f"{len(RATE_LIMIT_DELAYS)} retries ({waited:.0f}s waited). Wait a minute and try "
+                        "again, or run with --offline.") from e
+                ra = _retry_after(e)
+                wait = min(max(delay, ra), MAX_RETRY_AFTER) if ra is not None else delay
+                print(f"[rate limited - retrying in {wait:g}s]", flush=True)
+                _sleep(wait)
+                waited += wait
+
     def _default_model(self):
         return os.getenv("LLM_MODEL") or DEFAULT_MODELS.get(self.provider, "gpt-4o-mini")
 
@@ -161,10 +213,10 @@ class LLMClient:
                 if system_message:
                     messages.append({"role": "system", "content": system_message})
                 messages.append({"role": "user", "content": prompt})
-                resp = self._create(
+                resp = self._with_rate_limit_retry(lambda: self._create(
                     model=model, messages=messages,
                     temperature=temperature, max_tokens=max_tokens,
-                )
+                ))
                 return resp.choices[0].message.content
 
             elif self.provider == "anthropic":
@@ -175,16 +227,16 @@ class LLMClient:
                 }
                 if system_message:
                     kwargs["system"] = system_message
-                resp = self.client.messages.create(**kwargs)
+                resp = self._with_rate_limit_retry(lambda: self.client.messages.create(**kwargs))
                 return resp.content[0].text
 
             elif self.provider == "google":
                 gen_model = self.client.GenerativeModel(
                     model_name=model, system_instruction=system_message)
-                resp = gen_model.generate_content(
+                resp = self._with_rate_limit_retry(lambda: gen_model.generate_content(
                     prompt, generation_config={
                         "temperature": temperature,
-                        "max_output_tokens": max_tokens})
+                        "max_output_tokens": max_tokens}))
                 return resp.text
 
         except Exception as e:
@@ -232,7 +284,7 @@ class LLMClient:
             kwargs["tools"] = tools
             kwargs["tool_choice"] = tool_choice
 
-        resp = self._create(**kwargs)
+        resp = self._with_rate_limit_retry(lambda: self._create(**kwargs))
         msg = resp.choices[0].message
 
         # Normalise the tool calls into simple ToolCall objects.

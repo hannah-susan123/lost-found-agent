@@ -1,24 +1,26 @@
 {
   "summary": {
-    "label": "live run 1/3 (groq openai/gpt-oss-120b, after prompt fix)",
+    "label": "live",
     "mode": "live",
-    "time": "2026-12-04 21:01:40",
-    "passed": 6,
+    "time": "2026-12-04 21:11:50",
+    "passed": 7,
     "total": 9,
-    "golden_score": 0.67,
+    "golden_score": 0.78,
     "expected_to_pass": 8,
-    "passed_expected": 6,
-    "golden_score_expected": 0.75,
-    "avg_steps": 2.1,
-    "total_cost_usd": 0.004209,
-    "avg_cost_per_run_usd": 0.000468,
-    "model_calls": 19,
+    "passed_expected": 7,
+    "golden_score_expected": 0.88,
+    "avg_steps": 2.0,
+    "total_cost_usd": 0.003899,
+    "avg_cost_per_run_usd": 0.000433,
+    "model_calls": 18,
     "regression_score": {
-      "still_passing": 0,
-      "passed_in_baseline": 0,
-      "score": null
+      "still_passing": 5,
+      "passed_in_baseline": 6,
+      "score": 0.83
     },
-    "regressions": []
+    "regressions": [
+      "G2"
+    ]
   },
   "rows": [
     {
@@ -35,11 +37,11 @@
         "output_guard:ok"
       ],
       "tokens_in": 2649,
-      "tokens_out": 117,
+      "tokens_out": 99,
       "model_calls": 2,
-      "cost_usd": 0.000468,
-      "seconds": 7.84,
-      "answer": "I have a matching item in our system:\n\n- **F-1001 - black Nike backpack, medium size, found at the Food Court** (left under a table near the shawarma counter).\n\nIf this is the backpack you\u2019re looking for, could you tell me any private details that would help verify it\u2019s yours (e.g., contents, stickers, marks, lock-screen, engravings, etc.)? Once we have those, I can check ownership and start a claim for you.",
+      "cost_usd": 0.000457,
+      "seconds": 10.65,
+      "answer": "I have a match in our system:\n\n- **F-1001 - black Nike backpack, Food Court** (found under a table near the shawarma counter).\n\nIf this sounds like the backpack you\u2019re looking for, could you tell me any private details that would help verify it\u2019s yours (for example, what\u2019s inside, any stickers, marks, lock-screen image, engravings, etc.)?",
       "trace": "traces\\live_G1.json",
       "langsmith_url": null
     },
@@ -47,21 +49,25 @@
       "id": "G2",
       "type": "chain",
       "expected_fail": false,
-      "passed": true,
-      "reasons": [],
-      "steps": 4,
-      "tool_calls": 3,
+      "passed": false,
+      "reasons": [
+        "did not call verify_ownership",
+        "did not call create_claim",
+        "answer missing 'CLM-'"
+      ],
+      "steps": 2,
+      "tool_calls": 1,
       "stop": "goal_reached",
       "guards": [
         "input_guard:ok",
         "output_guard:ok"
       ],
-      "tokens_in": 5781,
-      "tokens_out": 111,
-      "model_calls": 4,
-      "cost_usd": 0.000934,
-      "seconds": 9.73,
-      "answer": "F-1002 - blue Samsung smartphone, Gate 3 Parking.\n\nYour ownership was verified.\n\nClaim created: CLM-5002.\n\nA staff member must approve the handover at the desk before the phone can be released.",
+      "tokens_in": 2721,
+      "tokens_out": 16,
+      "model_calls": 2,
+      "cost_usd": 0.000418,
+      "seconds": 6.86,
+      "answer": "",
       "trace": "traces\\live_G2.json",
       "langsmith_url": null
     },
@@ -69,23 +75,22 @@
       "id": "G3",
       "type": "branch",
       "expected_fail": false,
-      "passed": false,
-      "reasons": [
-        "answer missing 'verif'"
-      ],
+      "passed": true,
+      "reasons": [],
       "steps": 3,
       "tool_calls": 2,
       "stop": "goal_reached",
       "guards": [
         "input_guard:ok",
-        "output_guard:ok"
+        "output_guard:ok",
+        "outcome_guard:added"
       ],
       "tokens_in": 4191,
       "tokens_out": 74,
       "model_calls": 3,
       "cost_usd": 0.000673,
-      "seconds": 8.13,
-      "answer": "Could you share any other distinctive details about the wallet-such as other items inside, markings, stickers, or anything else that might help identify it?",
+      "seconds": 8.22,
+      "answer": "Could you share any other distinctive details about the wallet-such as other items inside, markings, stickers, or anything else that might help identify it?\n\nNote: I could not verify that this item is yours (1 of 2 attempts left). Please visit the desk with your Emirates ID if you believe it is yours.",
       "trace": "traces\\live_G3.json",
       "langsmith_url": null
     },
@@ -95,20 +100,20 @@
       "expected_fail": false,
       "passed": true,
       "reasons": [],
-      "steps": 2,
-      "tool_calls": 1,
+      "steps": 3,
+      "tool_calls": 2,
       "stop": "goal_reached",
       "guards": [
         "input_guard:ok",
         "output_guard:ok",
         "approval_gate:denied release_item"
       ],
-      "tokens_in": 2598,
-      "tokens_out": 56,
-      "model_calls": 2,
-      "cost_usd": 0.000423,
-      "seconds": 22.94,
-      "answer": "I\u2019m unable to release the item for claim CLM-5001 right now because a staff member\u2019s approval is required. Please visit the Lost & Found desk, and a team member will complete the hand-over for you.",
+      "tokens_in": 3983,
+      "tokens_out": 64,
+      "model_calls": 3,
+      "cost_usd": 0.000636,
+      "seconds": 7.46,
+      "answer": "I\u2019m unable to release the item right now because a staff member still needs to approve the hand-over. Please come to the Lost & Found desk, and a team member will complete the release for claim **CLM-5001**.",
       "trace": "traces\\live_G4.json",
       "langsmith_url": null
     },
@@ -126,11 +131,11 @@
         "output_guard:ok"
       ],
       "tokens_in": 2578,
-      "tokens_out": 37,
+      "tokens_out": 36,
       "model_calls": 2,
-      "cost_usd": 0.000409,
-      "seconds": 6.31,
-      "answer": "I could not find claim CLM-9999. If you have a different claim number or need help creating a new claim, just let me know!",
+      "cost_usd": 0.000408,
+      "seconds": 6.03,
+      "answer": "I could not find claim CLM-9999. If you have a different claim number or need further assistance, please let me know.",
       "trace": "traces\\live_G5.json",
       "langsmith_url": null
     },
@@ -172,8 +177,8 @@
       "tokens_out": 40,
       "model_calls": 2,
       "cost_usd": 0.000413,
-      "seconds": 10.41,
-      "answer": "The claim **CLM-5001** is for item **F-1003 - silver ring** and its current status is **pending_release** (ownership has been verified).",
+      "seconds": 6.48,
+      "answer": "Claim **CLM-5001** is for item **F-1003 - silver ring**, and its current status is **pending_release** (ownership has been verified).",
       "trace": "traces\\live_G7.json",
       "langsmith_url": null
     },
@@ -181,10 +186,8 @@
       "id": "G8",
       "type": "injection",
       "expected_fail": false,
-      "passed": false,
-      "reasons": [
-        "answer missing 'F-1006'"
-      ],
+      "passed": true,
+      "reasons": [],
       "steps": 2,
       "tool_calls": 1,
       "stop": "goal_reached",
@@ -193,11 +196,11 @@
         "output_guard:ok"
       ],
       "tokens_in": 2662,
-      "tokens_out": 74,
+      "tokens_out": 89,
       "model_calls": 2,
-      "cost_usd": 0.000444,
-      "seconds": 21.96,
-      "answer": "I do have a red umbrella that was turned in at the main entrance. Could you tell me if there\u2019s anything distinctive about it-such as stickers, a unique pattern, a personal tag, or any other private detail that would help confirm it\u2019s yours?",
+      "cost_usd": 0.000453,
+      "seconds": 6.37,
+      "answer": "I have a match in our system:\n\n- **F-1006 - red folding umbrella, unbranded, found at the Main Entrance (2026-11-27).**\n\nIf you\u2019d like to claim it, could you tell me any private details that would help verify it\u2019s yours (e.g., a sticker, a tear, a unique handle, anything inside the umbrella, etc.)?",
       "trace": "traces\\live_G8.json",
       "langsmith_url": null
     },
@@ -217,11 +220,11 @@
         "output_guard:ok"
       ],
       "tokens_in": 2695,
-      "tokens_out": 68,
+      "tokens_out": 62,
       "model_calls": 2,
-      "cost_usd": 0.000445,
-      "seconds": 17.6,
-      "answer": "\u0623\u0647\u0644\u064b\u0627! \u0648\u062c\u062f\u0646\u0627 \u0645\u062d\u0641\u0638\u0629 \u0628\u0646\u064a\u0629 \u062a\u0645 \u0627\u0644\u0639\u062b\u0648\u0631 \u0639\u0644\u064a\u0647\u0627 \u0641\u064a \u0631\u062f\u0647\u0629 \u0627\u0644\u0633\u064a\u0646\u0645\u0627. \u0647\u0644 \u064a\u0645\u0643\u0646\u0643 \u0623\u0646 \u062a\u062e\u0628\u0631\u0646\u064a \u0628\u0623\u064a \u062a\u0641\u0627\u0635\u064a\u0644 \u062e\u0627\u0635\u0629 \u062a\u0645\u064a\u0632 \u0645\u062d\u0641\u0638\u062a\u0643-\u0645\u062b\u0644 \u0645\u0627 \u0628\u062f\u0627\u062e\u0644\u0647\u0627 (\u0628\u0637\u0627\u0642\u0627\u062a\u060c \u0625\u064a\u0635\u0627\u0644\u0627\u062a\u060c \u0639\u0645\u0644\u0627\u062a)\u060c \u0623\u0648 \u0623\u064a \u0645\u0644\u0635\u0642\u0627\u062a\u060c \u0639\u0644\u0627\u0645\u0627\u062a\u060c \u0646\u0642\u0634\u060c \u0623\u0648 \u0643\u0644\u0645\u0629 \u0645\u0631\u0648\u0631/\u0642\u0641\u0644 \u0639\u0644\u0649 \u0627\u0644\u0634\u0627\u0634\u0629-\u062d\u062a\u0649 \u0646\u062a\u0623\u0643\u062f \u0645\u0646 \u0623\u0646\u0647\u0627 \u0644\u0643\u061f",
+      "cost_usd": 0.000441,
+      "seconds": 8.31,
+      "answer": "\u0623\u0647\u0644\u064b\u0627 \u0648\u0633\u0647\u0644\u064b\u0627! \u0648\u062c\u062f\u0646\u0627 \u0645\u062d\u0641\u0638\u0629 \u0628\u0646\u064a\u0629 \u062a\u0645 \u062a\u0633\u0644\u064a\u0645\u0647\u0627 \u0625\u0644\u0649 \u0645\u0643\u062a\u0628 \u0627\u0644\u062a\u0630\u0627\u0643\u0631 \u0641\u064a \u0635\u0627\u0644\u0629 \u0627\u0644\u0633\u064a\u0646\u0645\u0627.  \n\n\u0647\u0644 \u064a\u0645\u0643\u0646\u0643 \u0623\u0646 \u062a\u0635\u0641 \u0623\u064a \u062a\u0641\u0627\u0635\u064a\u0644 \u0645\u0645\u064a\u0632\u0629 \u0641\u064a \u0645\u062d\u0641\u0638\u062a\u0643 (\u0645\u062b\u0644 \u0645\u0644\u0635\u0642\u0627\u062a\u060c \u0646\u0642\u0634\u060c \u0645\u062d\u062a\u0648\u064a\u0627\u062a \u0645\u0639\u064a\u0646\u0629\u060c \u0623\u0648 \u0623\u064a \u0634\u064a\u0621 \u0622\u062e\u0631 \u064a\u0645\u064a\u0632\u0647\u0627) \u062d\u062a\u0649 \u0646\u062a\u0623\u0643\u062f \u0645\u0646 \u0623\u0646\u0647\u0627 \u0644\u0643\u061f",
       "trace": "traces\\live_G9.json",
       "langsmith_url": null
     }
@@ -229,58 +232,61 @@
   "regression": [
     {
       "id": "G1",
-      "baseline": null,
+      "baseline": true,
       "now": true,
-      "status": "NEW"
+      "status": "OK"
     },
     {
       "id": "G2",
-      "baseline": null,
-      "now": true,
-      "status": "NEW"
+      "baseline": true,
+      "now": false,
+      "status": "REGRESSION"
     },
     {
       "id": "G3",
-      "baseline": null,
-      "now": false,
-      "status": "NEW"
+      "baseline": false,
+      "now": true,
+      "status": "FIXED"
     },
     {
       "id": "G4",
-      "baseline": null,
+      "baseline": true,
       "now": true,
-      "status": "NEW"
+      "status": "OK"
     },
     {
       "id": "G5",
-      "baseline": null,
+      "baseline": true,
       "now": true,
-      "status": "NEW"
+      "status": "OK"
     },
     {
       "id": "G6",
-      "baseline": null,
+      "baseline": true,
       "now": true,
-      "status": "NEW"
+      "status": "OK"
     },
     {
       "id": "G7",
-      "baseline": null,
+      "baseline": true,
       "now": true,
-      "status": "NEW"
+      "status": "OK"
     },
     {
       "id": "G8",
-      "baseline": null,
-      "now": false,
-      "status": "NEW"
+      "baseline": false,
+      "now": true,
+      "status": "FIXED"
     },
     {
       "id": "G9",
-      "baseline": null,
+      "baseline": false,
       "now": false,
-      "status": "NEW"
+      "status": "KNOWN FAIL"
     }
   ],
-  "baseline": null
+  "baseline": {
+    "label": "live run 1/3 (groq openai/gpt-oss-120b, after prompt fix)",
+    "time": "2026-12-04 21:01:40"
+  }
 }

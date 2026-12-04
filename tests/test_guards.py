@@ -86,6 +86,67 @@ def test_normalize_text():
     assert sorted(red) == ["beach lock screen", "cat sticker"] and REDACTED in clean
 
 
+class ScriptedBrain:
+    """Plays back a fixed script: (tool, args) tuples, then a final answer string. Mimics live-LLM behaviour."""
+    def __init__(self, script):
+        self.script, self.i = list(script), 0
+
+    def chat(self, messages, tools=None, **kw):
+        import json as _json
+        from utils.llm_client import ChatResult, ToolCall
+        step = self.script[min(self.i, len(self.script) - 1)]
+        self.i += 1
+        if isinstance(step, str):
+            return ChatResult(text=step, tool_calls=[], raw_message={"role": "assistant", "content": step})
+        name, args = step
+        tcid = f"s{self.i}"
+        raw = {"role": "assistant", "content": "", "tool_calls": [
+            {"id": tcid, "type": "function", "function": {"name": name, "arguments": _json.dumps(args)}}]}
+        return ChatResult(text="", tool_calls=[ToolCall(tcid, name, args)], raw_message=raw)
+
+    def get_completion(self, prompt, **kw):
+        return '{"verdict": "CONFIRM", "issues": []}'
+
+
+def test_outcome_guard_not_verified():
+    """Live G3 behaviour: verify says 'not verified', the model only asks for more details."""
+    ask = "Could you share any other distinctive details about the wallet?"
+    agent = make_agent(client=ScriptedBrain([
+        ("search_found_items", {"query": "brown leather wallet"}),
+        ("verify_ownership", {"item_id": "F-1004", "owner_description": "a blue credit card and a photo of a cat"}),
+        ask]), claims_path=_tmp())
+    answer = guarded_run(agent, "I want to claim the brown leather wallet. It has a blue credit card and a photo of a cat.")
+    print(f"  {answer!r}\n  guards={agent.report['guards']}")
+    assert answer.startswith(ask)
+    assert "I could not verify that this item is yours (1 of 2 attempts left)" in answer
+    assert "Emirates ID" in answer and "outcome_guard:added" in agent.report["guards"]
+    # if the model already said it, nothing is added
+    agent2 = make_agent(client=ScriptedBrain([
+        ("verify_ownership", {"item_id": "F-1004", "owner_description": "a blue card"}),
+        "I could not verify that this item is yours; 1 attempt left."]), claims_path=_tmp())
+    answer2 = guarded_run(agent2, "I want to claim F-1004, it has a blue card")
+    assert "Note:" not in answer2 and "outcome_guard:added" not in agent2.report["guards"]
+    # LOCKED after the 2nd wrong try
+    agent3 = make_agent(client=ScriptedBrain([
+        ("verify_ownership", {"item_id": "F-1004", "owner_description": "a blue card"}),
+        ("verify_ownership", {"item_id": "F-1004", "owner_description": "a green card"}),
+        "Anything else you remember?"]), claims_path=_tmp())
+    answer3 = guarded_run(agent3, "I want to claim F-1004, it has a blue card")
+    assert "now locked" in answer3 and "outcome_guard:added" in agent3.report["guards"]
+
+
+def test_outcome_guard_missing_claim_id():
+    """verified + create_claim succeeded, but the answer forgot the claim id."""
+    agent = make_agent(client=ScriptedBrain([
+        ("verify_ownership", {"item_id": "F-1002", "owner_description": "cat sticker, beach photo on the lock screen"}),
+        ("create_claim", {"item_id": "F-1002", "claimant_name": "Sara Ali", "contact": "050-1234567"}),
+        "Great news - your phone claim is open and staff will contact you."]), claims_path=_tmp())
+    answer = guarded_run(agent, "I want to claim my blue Samsung phone: cat sticker, beach photo on the lock screen. "
+                                "My name is Sara Ali, 050-1234567.")
+    print(f"  {answer!r}\n  guards={agent.report['guards']}")
+    assert "Your claim ID is CLM-5002" in answer and "outcome_guard:added" in agent.report["guards"]
+
+
 def test_guarded_run():
     tmp = _tmp()
     cases = [
@@ -113,7 +174,8 @@ def _tmp():
 
 
 if __name__ == "__main__":
-    for t in (test_input_guard, test_output_guard, test_normalize_text, test_guarded_run):
+    for t in (test_input_guard, test_output_guard, test_normalize_text, test_outcome_guard_not_verified,
+              test_outcome_guard_missing_claim_id, test_guarded_run):
         print(f"\n{t.__name__}")
         t()
         print(f"  -> passed")

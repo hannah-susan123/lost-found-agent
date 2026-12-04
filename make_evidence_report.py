@@ -69,15 +69,18 @@ def golden_section(evals):
     runs = load("reports/live_runs.json")
     if runs:
         ids = list(runs["runs"][0]["results"])
-        L += ["", f"**Live variance: {len(runs['runs'])} runs of the same eval** ({md(runs['model'])}, "
-                  f"{md(runs['prompt'])}). LLM output varies, so one live run is not a score. "
-                  f"The per-task table above is run {runs['chosen_run']}: {md(runs['choice_rule'])}", "",
+        latest = runs.get("latest_run", runs["chosen_run"])
+        L += ["", f"**Live variance: {len(runs['runs'])} live runs** ({md(runs['model'])}). LLM output varies, so "
+                  f"one live run is not a score. Runs 1-3: same code ({md(runs['prompt'])}); later runs: see label. "
+                  f"The per-task live table above is **run {latest}** (the latest). The live **baseline** is run "
+                  f"{runs['chosen_run']}: {md(runs['choice_rule'])}", "",
               "| run | passed / total | passed / expected | " + " | ".join(ids) + " | note |",
               "|---|---|---|" + "---|" * len(ids) + "---|"]
         for x in runs["runs"]:
             cells = " | ".join("PASS" if x["results"][i] else "fail" for i in ids)
-            note = "; ".join(f"{k}: {md(v, 60)}" for k, v in x["crashes"].items()) or ""
-            mark = " (chosen)" if x["run"] == runs["chosen_run"] else ""
+            note = "; ".join(f"{k}: {md(v, 80)}" for k, v in x["crashes"].items()) or ""
+            note = (f"_{md(x['label'])}_ " if x["run"] > 3 else "") + note
+            mark = (" (baseline)" if x["run"] == runs["chosen_run"] else "") +                    (" (latest)" if x["run"] == latest else "")
             L.append(f"| {x['run']}{mark} | {x['passed']}/{x['total']} | {x['passed_expected']}/{x['expected_to_pass']} | "
                      f"{cells} | {note} |")
     return L
@@ -346,7 +349,10 @@ def main():
               f"{load('reports/live_runs.json')['chosen_run']} saved as the live baseline."
             if load("reports/live_runs.json") else ""),
          f"- Failure suite: **{fs['summary']['passed']}/{fs['summary']['total']}** injected failures handled, 0 crashes.",
-         f"- Regressions vs baseline: **{len(s['regressions'])}**.",
+         f"- Regressions vs baseline: offline **{len(s['regressions'])}**"
+         + (f"; live **{len(live['summary']['regressions'])}**"
+            + (f" ({', '.join(live['summary']['regressions'])}; see section 2)" if live["summary"]["regressions"] else "")
+            if live else "") + ".",
          gate_line,
          f"- Estimated model cost: **${s['avg_cost_per_run_usd']:.6f} per run** (offline estimate)."
          + ("" if live else " Live LLM run: _not yet done_."), ""]

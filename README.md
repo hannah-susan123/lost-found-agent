@@ -15,7 +15,7 @@ python run_demo.py --reset-claims        # start again from data/claims_seed.jso
 ```
 Proof that it works (all offline, no key):
 ```bash
-python tests/test_guards.py && python tests/test_verify.py   # unit tests
+python tests/test_guards.py && python tests/test_verify.py && python tests/test_llm_retry.py   # unit tests
 python failure_suite.py                                     # 49 injected failures -> all handled
 python evaluate.py --offline                                # golden + regression score (exit 1 on regression)
 python make_evidence_report.py                              # -> reports/EVIDENCE_REPORT.md
@@ -37,14 +37,20 @@ python make_evidence_report.py                              # -> reports/EVIDENC
 |------|-------|----------------|---------------------------|
 | offline (`reports/eval_offline.json`) | MockBrain (pipeline test, not the LLM) | 8/9 | **8/8** |
 | live, before prompt fix | Groq `openai/gpt-oss-120b` | 3/9 | 3/8 |
-| live, after fix: 3 runs (`reports/live_runs.json`) | Groq `openai/gpt-oss-120b` | 6/9 · 8/9 · 7/9 | **6/8 · 7/8 · 6/8** (median 6/8) |
+| live, after prompt fix: 3 runs (`reports/live_runs.json`) | Groq `openai/gpt-oss-120b` | 6/9 · 8/9 · 7/9 | **6/8 · 7/8 · 6/8** (median 6/8) |
+| live, after outcome guard + retry (run 4) | Groq `openai/gpt-oss-120b` | 7/9 | **7/8** |
 
 - **Task I expected to fail:** G9, Arabic "I lost my brown wallet in the cinema". FAIL offline (the keyword
-  search is English-only), but the **live model passed it in 2 of 3 runs** by translating the query itself.
-- **Still failing live:** G3 (3/3 runs). The agent correctly refuses the claim but doesn't tell the visitor
-  that verification failed. It ignores that prompt rule; a code-level fix is the next step (REASONING_LOG section 8).
+  search is English-only), but the **live model passed it in 2 of 4 runs** by translating the query itself.
+- **G3 fixed in code:** the model ignored the "say I could not verify" prompt rule in 3/3 runs, so
+  `guards.outcome_guard` now adds the verification outcome from the trace. Run 4: G3 **FIXED**
+  (`outcome_guard:added`).
 - **REGRESSION SCORE:** offline **8/8** baseline passes still pass (baseline *"after search fix"*), 0 regressions.
-  Live baseline saved from the median run (`baselines/baseline_live.json`).
+  Live (run 4 vs baseline run 1): **5/6**. G3 and G8 are FIXED, and **G2 REGRESSED** because the model returned an
+  **empty answer** after the search (no text, no tool call). That's model variance, not the new code (G2 passed in
+  every clean run before); still open (REASONING_LOG section 8).
+- **Rate limits:** `utils/llm_client.py` retries 429s (2 s / 5 s / 10 s, honours `Retry-After`) and prints
+  `[rate limited - retrying in Xs]`; `run_demo.py` shows the model name and keeps running if a turn fails.
 - **Failure suite:** **49/49** injected failures handled, 0 crashes (`reports/failure_suite.json`).
 - **Cost:** ~$0.0004-0.0005 per run (estimated at gpt-4o-mini prices). Groq free tier limits: 8,000 tokens/minute
   (one live run hit a 429).

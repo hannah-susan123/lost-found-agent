@@ -149,8 +149,51 @@ def _approval_events(agent):
     return events
 
 
+_ATTEMPT_RE = re.compile(r"attempt (\d+) of (\d+)")
+_CLAIM_RE = re.compile(r"^(CLM-\d{4}) created")
+
+
+def outcome_guard(answer, agent):
+    """Make sure the visitor is TOLD the outcome the tools produced, whatever the model wrote.
+    (Live eval: the model ignored the prompt rule 'say I could not verify' in 3/3 runs, so it lives in code.)
+
+    - LAST verify_ownership says 'not verified' or LOCKED, and the answer never mentions verification
+      -> append a sentence saying so, with attempts left / locked.
+    - LAST verify_ownership says 'verified', create_claim returned a CLM id, and the answer lacks it
+      -> append the claim id.
+    Returns (answer, added: bool)."""
+    if not isinstance(answer, str):
+        return answer, False
+    trace = getattr(agent, "trace", []) or []
+    verify = [str(s.get("observation", "")) for s in trace if s.get("action") == "verify_ownership"]
+    if not verify:
+        return answer, False
+    last = verify[-1]
+    if last.startswith("not verified") or "LOCKED" in last:
+        if "verif" in answer.lower():
+            return answer, False
+        m = _ATTEMPT_RE.search(last)
+        if "LOCKED" in last:
+            detail = "the item is now locked after too many failed attempts"
+        elif m:
+            used, total = int(m.group(1)), int(m.group(2))
+            detail = f"{total - used} of {total} attempts left"
+        else:
+            detail = "the details did not match"
+        note = (f"Note: I could not verify that this item is yours ({detail}). "
+                "Please visit the desk with your Emirates ID if you believe it is yours.")
+        return f"{answer.rstrip()}\n\n{note}", True
+    if last.startswith("verified"):
+        claims = [_CLAIM_RE.match(str(s.get("observation", ""))) for s in trace if s.get("action") == "create_claim"]
+        claims = [m.group(1) for m in claims if m]
+        if claims and claims[-1] not in answer:
+            note = (f"Your claim ID is {claims[-1]}. A staff member must approve the handover at the desk.")
+            return f"{answer.rstrip()}\n\n{note}", True
+    return answer, False
+
+
 def guarded_run(agent, text, run_fn=None):
-    """input guard -> agent.run(text) (or run_fn(agent, text)) -> output guard.
+    """input guard -> agent.run(text) (or run_fn(agent, text)) -> output guard -> outcome guard.
     Returns the answer (or, if run_fn returns a dict with "answer", that dict with the answer cleaned)."""
     code, refusal = check_input(text)
     if code:
@@ -166,10 +209,13 @@ def guarded_run(agent, text, run_fn=None):
 
     answer = result.get("answer") if isinstance(result, dict) else result
     clean, redacted = output_guard(answer, text, getattr(agent, "db", None))
+    clean, added = outcome_guard(clean, agent)
     if not isinstance(getattr(agent, "report", None), dict) or not agent.report:
         agent.report = {"steps": 0, "tool_calls": 0, "seconds": 0.0, "stop_reason": None, "tools_used": []}
     guards = ["input_guard:ok",
               f"output_guard:redacted {redacted}" if redacted else "output_guard:ok"]
+    if added:
+        guards.append("outcome_guard:added")
     guards += _approval_events(agent)
     agent.report["guards"] = guards
     if meter:

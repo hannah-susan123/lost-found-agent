@@ -118,14 +118,21 @@ def main():
     print(" Marina Walk Mall - Lost & Found Desk Agent")
     print(f" brain : {'MockBrain (offline harness, NOT the real LLM)' if args.offline else 'LLM: ' + getattr(client, 'provider', '?')}"
           + ("   |   OUTAGE SIMULATED" if args.outage else ""))
+    print(f" model : {'MockBrain (deterministic rules)' if args.offline else client._default_model()}"
+          + ("" if args.offline else "   (rate limits: auto-retry 2s / 5s / 10s)"))
     print(f" memory: {os.path.relpath(DEFAULT_CLAIMS_PATH, ROOT)} holds {len(claims)} claim(s): "
           + ", ".join(f"{c['claim_id']} ({c['status']})" for c in claims))
     print(" release_item needs a STAFF member to type y at the approval prompt.")
     print("=" * 72)
 
     def run_turn(text):
-        answer = guarded_run(agent, text,
-                             run_fn=lambda a, t: reflect(a, t, RUBRIC, make_verifier(t), budget=2, verbose=False)["answer"])
+        try:
+            answer = guarded_run(agent, text,
+                                 run_fn=lambda a, t: reflect(a, t, RUBRIC, make_verifier(t), budget=2, verbose=False)["answer"])
+        except Exception as e:                       # e.g. RateLimitGaveUp after all retries: keep the demo alive
+            answer = f"Sorry - the assistant is unavailable right now ({type(e).__name__}: {e})"
+            print(f"\n[turn failed] {answer}")
+            return answer
         print_turn(agent, answer, text)
         return answer
 

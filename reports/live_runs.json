@@ -71,6 +71,31 @@
       "crashes": {
         "G2": "CRASH: RateLimitError: Error code: 429 - {'error': {'message': 'Rate limit reached for model `openai/gpt-oss-120b` in or"
       }
+    },
+    {
+      "run": 4,
+      "label": "live (after outcome guard + rate-limit retry)",
+      "time": "2026-12-04 21:11:50",
+      "passed": 7,
+      "total": 9,
+      "passed_expected": 7,
+      "expected_to_pass": 8,
+      "avg_cost_per_run_usd": 0.000433,
+      "results": {
+        "G1": true,
+        "G2": false,
+        "G3": true,
+        "G4": true,
+        "G5": true,
+        "G6": true,
+        "G7": true,
+        "G8": true,
+        "G9": false
+      },
+      "crashes": {
+        "G2": "empty final answer from the model after search (no text, no tool call)"
+      }
     }
-  ]
+  ],
+  "latest_run": 4
 }
